@@ -42,9 +42,9 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           repo_supported_arch: "arm64,amd64"
-          repo_supported_version: "bookworm,noble"
+          repo_supported_version: "trixie,bookworm,noble"
           file: ${{ matrix.deb }}
-          file_target_version: "bookworm,noble"
+          file_target_version: "trixie,bookworm,noble"
           private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           public_key: ${{ secrets.GPG_PUBLIC_KEY }}
           key_passphrase: ${{ secrets.GPG_PASSPHRASE }}
