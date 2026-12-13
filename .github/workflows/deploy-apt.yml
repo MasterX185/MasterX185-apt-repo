@@ -2,24 +2,32 @@ name: Update APT Repository
 
 on:
   release:
-    types: [published] # Startet automatisch, wenn du ein neues GitHub-Release erstellst
+    types: [published]
 
 jobs:
   build-apt-repo:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Repository auschecken
         uses: actions/checkout@v4
 
-      # Hier wird das .deb-Paket gebaut oder aus dem Release heruntergeladen
+      - name: .deb-Paket aus dem Release herunterladen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "${{ github.event.release.tag_name }}" --pattern "*.deb"
+          DEB_FILE=$(ls *.deb | head -n 1)
+          echo "DEB_FILE=$DEB_FILE" >> $GITHUB_ENV
 
       - name: Host your own APT Repo on Github
         uses: MauroDruwel/apt-repo-action@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          repo_supported_arch: "amd64"
+          repo_supported_arch: "arm64,amd64"
           repo_supported_version: "bookworm,noble"
-          file: "pfad/zu/deinem-paket.deb"
+          file: ${{ env.DEB_FILE }}
           file_target_version: "bookworm,noble"
           private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           public_key: ${{ secrets.GPG_PUBLIC_KEY }}
