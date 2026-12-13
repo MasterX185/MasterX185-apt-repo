@@ -5,21 +5,37 @@ on:
     types: [published]
 
 jobs:
-  build-apt-repo:
+  # Schritt 1: Alle .deb-Dateien aus dem Release ermitteln
+  find-debs:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    outputs:
+      files: ${{ steps.list.outputs.files }}
     steps:
-      - name: Repository auschecken
-        uses: actions/checkout@v4
-
-      - name: .deb-Paket aus dem Release herunterladen
+      - name: .deb-Dateien auflisten
+        id: list
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download "${{ github.event.release.tag_name }}" --pattern "*.deb"
-          DEB_FILE=$(ls *.deb | head -n 1)
-          echo "DEB_FILE=$DEB_FILE" >> $GITHUB_ENV
+          FILES=$(gh release view "${{ github.event.release.tag_name }}" --json assets -q '[.assets[].name | select(endswith(".deb"))] | @json')
+          echo "files=$FILES" >> $GITHUB_OUTPUT
+
+  # Schritt 2: Jede gefundene .deb-Datei nacheinander ins APT-Repo aufnehmen
+  build-apt-repo:
+    needs: find-debs
+    if: needs.find-debs.outputs.files != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    strategy:
+      max-parallel: 1 # Wichtig: nacheinander ausführen, damit es keine Git-Konflikte auf gh-pages gibt
+      matrix:
+        deb: ${{ fromJson(needs.find-debs.outputs.files) }}
+    steps:
+      - name: ${{ matrix.deb }} herunterladen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "${{ github.event.release.tag_name }}" --pattern "${{ matrix.deb }}"
 
       - name: Host your own APT Repo on Github
         uses: MauroDruwel/apt-repo-action@v4
@@ -27,7 +43,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           repo_supported_arch: "arm64,amd64"
           repo_supported_version: "bookworm,noble"
-          file: ${{ env.DEB_FILE }}
+          file: ${{ matrix.deb }}
           file_target_version: "bookworm,noble"
           private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           public_key: ${{ secrets.GPG_PUBLIC_KEY }}
