@@ -3,6 +3,7 @@ name: Update APT Repository
 on:
   release:
     types: [published]
+  workflow_dispatch:
 
 jobs:
   # Schritt 1: Alle .deb-Dateien aus dem Release ermitteln
