@@ -1,44 +1,68 @@
+
 name: Update APT Repository
 
 on:
   release:
     types: [published]
+
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release-Tag, z. B. v1.0.0"
+        required: true
+        type: string
+
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
 
 jobs:
-  # Schritt 1: Alle .deb-Dateien aus dem Release ermitteln
   find-debs:
+    name: Find Debian Packages
     runs-on: ubuntu-latest
+
     outputs:
       files: ${{ steps.list.outputs.files }}
+
     steps:
-      - name: .deb-Dateien auflisten
+      - name: Find .deb files in release
         id: list
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          FILES=$(gh release view "${{ github.event.release.tag_name }}" --json assets -q '[.assets[].name | select(endswith(".deb"))] | @json')
-          echo "files=$FILES" >> $GITHUB_OUTPUT
+          FILES=$(gh release view "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --json assets \
+            -q '[.assets[].name | select(endswith(".deb"))] | @json')
 
-  # Schritt 2: Jede gefundene .deb-Datei nacheinander ins APT-Repo aufnehmen
+          echo "Found packages: $FILES"
+          echo "files=$FILES" >> "$GITHUB_OUTPUT"
+
   build-apt-repo:
+    name: Publish ${{ matrix.deb }}
     needs: find-debs
+
     if: needs.find-debs.outputs.files != '[]'
+
     runs-on: ubuntu-latest
+
     permissions:
       contents: write
+
     strategy:
-      max-parallel: 1 # Wichtig: nacheinander ausführen, damit es keine Git-Konflikte auf gh-pages gibt
+      max-parallel: 1
       matrix:
         deb: ${{ fromJson(needs.find-debs.outputs.files) }}
+
     steps:
-      - name: ${{ matrix.deb }} herunterladen
+      - name: Download Debian package
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download "${{ github.event.release.tag_name }}" --pattern "${{ matrix.deb }}"
+          gh release download "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "${{ matrix.deb }}"
 
-      - name: Host your own APT Repo on Github
+      - name: Publish package to APT repository
         uses: MauroDruwel/apt-repo-action@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
