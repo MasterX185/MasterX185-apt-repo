@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release-Tag, z. B. v1.0.0"
+        description: "Release-Tag, z. B. v1.0.0-obs"
         required: true
         type: string
 
@@ -19,6 +19,9 @@ jobs:
   find-debs:
     name: Find Debian Packages
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
 
     outputs:
       files: ${{ steps.list.outputs.files }}
@@ -37,16 +40,19 @@ jobs:
           echo "Found packages: $FILES"
           echo "files=$FILES" >> "$GITHUB_OUTPUT"
 
+          if [ "$FILES" = "[]" ]; then
+            echo "::error::No .deb packages found in release $RELEASE_TAG"
+            exit 1
+          fi
+
   build-apt-repo:
     name: Publish ${{ matrix.deb }}
     needs: find-debs
 
-    if: needs.find-debs.outputs.files != '[]'
-
     runs-on: ubuntu-latest
 
     permissions:
-      contents: write
+      contents: read
 
     strategy:
       max-parallel: 1
@@ -65,12 +71,28 @@ jobs:
       - name: Publish package to APT repository
         uses: MauroDruwel/apt-repo-action@v4
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          repo_supported_arch: "arm64,amd64"
-          repo_supported_version: "trixie,bookworm,noble"
+          github_token: ${{ secrets.APT_REPO_TOKEN }}
+
+          repo_supported_arch: |
+            arm64
+            amd64
+
+          repo_supported_version: |
+            trixie
+            bookworm
+            noble
+
           file: ${{ matrix.deb }}
-          file_target_version: "trixie,bookworm,noble"
+
+          file_target_version: |
+            trixie
+            bookworm
+            noble
+
           private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           public_key: ${{ secrets.GPG_PUBLIC_KEY }}
           key_passphrase: ${{ secrets.GPG_PASSPHRASE }}
-          target_repository: "MasterX185/MasterX185-apt-repo"
+
+          target_repository: MasterX185/MasterX185-apt-repo
+          page_branch: gh-pages
+          repo_folder: repo
