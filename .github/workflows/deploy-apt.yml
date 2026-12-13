@@ -83,11 +83,7 @@ jobs:
             noble
 
           file: ${{ matrix.deb }}
-
-          file_target_version: |
-            trixie
-            bookworm
-            noble
+          file_target_version: trixie
 
           private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           public_key: ${{ secrets.GPG_PUBLIC_KEY }}
